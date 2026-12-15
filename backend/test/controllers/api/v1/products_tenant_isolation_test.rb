@@ -19,6 +19,23 @@ class Api::V1::ProductsTenantIsolationTest < ActionDispatch::IntegrationTest
     assert_empty response.parsed_body.select { |row| row["id"] == @product_b.id }
   end
 
+  test "dashboard totals are scoped to the selected cooperative" do
+    get "/api/v1/dashboard", headers: tenant_headers(@token_a, @cooperative_a)
+    assert_response :success
+    assert_equal 0, response.parsed_body.dig("summary", "products")
+    assert_equal @cooperative_a.id, response.parsed_body.dig("cooperative", "id")
+  end
+
+  test "product creation always assigns the verified cooperative" do
+    post "/api/v1/products",
+      params: { product: { name: "Produk A", sku: "A-001", price: 2500, stock: 4, cooperative_id: @cooperative_b.id } },
+      headers: tenant_headers(@token_a, @cooperative_a),
+      as: :json
+
+    assert_response :created
+    assert_equal @cooperative_a.id, response.parsed_body["cooperative_id"]
+  end
+
   test "cooperative A cannot read, update, or delete cooperative B product" do
     headers = tenant_headers(@token_a, @cooperative_a)
     get "/api/v1/products/#{@product_b.id}", headers: headers
