@@ -35,6 +35,15 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Respons autentikasi backend tidak valid." }, { status: 502 });
     }
 
+    if (data.cooperatives.length === 0) {
+      await fetch(`${API_BASE}/auth/session`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${data.token}` },
+        cache: "no-store"
+      });
+      return NextResponse.json({ error: "Akun belum memiliki keanggotaan koperasi aktif." }, { status: 403 });
+    }
+
     const response = NextResponse.json({ user: data.user, cooperatives: data.cooperatives });
     response.cookies.set("kc3000_session", data.token, COOKIE_OPTIONS);
     response.cookies.set("kc3000_cooperative", "", { ...COOKIE_OPTIONS, maxAge: 0 });
