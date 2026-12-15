@@ -6,33 +6,34 @@ This runbook does not assume the database name, host, project, Cloud resource, o
 
 ## 1. Verify the existing PostgreSQL connection
 
-From the existing backend runtime/environment, inspect the effective Rails database configuration without printing credentials:
+Run the verification script from a trusted shell where the existing application DATABASE_URL is available:
+
+```sh
+export DATABASE_URL='(inject the existing connection securely; do not paste a real URL into shell history)'
+bash scripts/audit/postgres-verify.sh
+```
+
+The script prints database identity, server version, migration versions, and public table names. It does not print the connection string. On the backend runtime, also inspect the effective Rails configuration without printing credentials:
 
 ```sh
 cd backend
 RAILS_ENV=development bin/rails runner 'c = ActiveRecord::Base.connection_db_config; puts({adapter: c.adapter, database: c.database, host: c.host, port: c.configuration_hash[:port]}.inspect)'
-```
-
-Then check connectivity and schema state:
-
-```sh
 RAILS_ENV=development bin/rails db:version
-RAILS_ENV=development bin/rails runner 'puts ActiveRecord::Base.connection.select_value("SELECT current_database()")'
 ```
 
-Do not paste DATABASE_URL, passwords, connection strings, or secrets into tickets or chat. Confirm whether the target is local Docker PostgreSQL, a managed instance, or another existing service. Check existing backups and retention before proceeding.
+Confirm whether the target is local Docker PostgreSQL, a managed instance, or another existing service. Check existing backups and retention before proceeding. Do not share DATABASE_URL, passwords, or secrets in tickets or chat.
 
 ## 2. Create a protected backup
 
-Use the existing database URL and a protected directory with restricted access. Run `scripts/backup/postgres-backup.sh` in a trusted shell with `DATABASE_URL` and `BACKUP_DIR` set. The script creates a custom-format dump, verifies the archive can be listed, and writes a SHA-256 checksum.
+Use the same verified database URL and a protected directory with restricted access. Run `scripts/backup/postgres-backup.sh` in a trusted shell with `DATABASE_URL` and `BACKUP_DIR` set. The script creates a custom-format dump, verifies the archive can be listed, and writes a SHA-256 checksum.
 
 A successful dump is not proof that recovery works.
 
 ## 3. Restore drill on an isolated target
 
-Provision or use an already-approved disposable PostgreSQL database that is isolated from production and has no production credentials or network route. Set `BACKUP_FILE`, `RESTORE_TEST_DATABASE_URL`, and the explicit confirmation variable required by `scripts/restore/postgres-restore-drill.sh`.
+Use a disposable PostgreSQL database whose name begins with `restore_test_` and which is isolated from production. Set `SOURCE_DATABASE_URL` to the live source only for identity comparison, `RESTORE_TEST_DATABASE_URL` to the disposable target, `BACKUP_FILE` to the dump, and the explicit confirmation variable required by the restore script.
 
-The restore script uses `pg_restore --clean`; it will replace objects in the target database. Never use it against the live database. After restore, run Rails health checks, inspect expected tables and row counts, and test representative read paths. Record duration, dump checksum, database engine version, and any errors.
+The restore script refuses a target whose database name does not begin with `restore_test_`, refuses a target with the same server/database identity as the source, and uses `pg_restore --clean`. It will replace objects in the target database. Never use it against the live database. After restore, run Rails health checks, inspect expected tables and row counts, and test representative read paths. Record duration, dump checksum, database engine version, and any errors.
 
 ## 4. Before migrations
 
@@ -44,4 +45,4 @@ The restore script uses `pg_restore --clean`; it will replace objects in the tar
 
 ## Current repository-specific note
 
-The existing starter migration creates products only. The new identity/tenancy migration is additive, leaves legacy products with a null cooperative_id, and does not assign those records to an invented cooperative. Legacy rows must be reviewed and explicitly assigned by an authorized operator before tenant-scoped product access is enabled. Do not run this migration on a live database until the backup/restore gate and data ownership decision are complete.
+The existing starter migration creates products only. The new identity/tenancy migration is additive, leaves legacy products with a null cooperative_id, and does not assign those records to an invented cooperative. Tenant-scoped product endpoints exclude unassigned legacy rows. Legacy rows must be reviewed and explicitly assigned by an authorized operator before tenant-scoped product access is enabled. Do not run this migration on a live database until the backup/restore gate and data ownership decision are complete.
