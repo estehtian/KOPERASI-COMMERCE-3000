@@ -6,11 +6,13 @@ This runbook does not assume the database name, host, project, Cloud resource, o
 
 ## 1. Verify the existing PostgreSQL connection
 
-Run the verification script from a trusted shell where the existing application DATABASE_URL is available:
+Run from Bash or Git Bash in a trusted environment. Securely enter the existing application's connection URL without echoing it or placing it in shell history:
 
 ```sh
-export DATABASE_URL='(inject the existing connection securely; do not paste a real URL into shell history)'
+read -rsp "Existing DATABASE_URL: " DATABASE_URL; echo
+export DATABASE_URL
 bash scripts/audit/postgres-verify.sh
+unset DATABASE_URL
 ```
 
 The script prints database identity, server version, migration versions, and public table names. It does not print the connection string. On the backend runtime, also inspect the effective Rails configuration without printing credentials:
@@ -25,7 +27,17 @@ Confirm whether the target is local Docker PostgreSQL, a managed instance, or an
 
 ## 2. Create a protected backup
 
-Use the same verified database URL and a protected directory with restricted access. Run `scripts/backup/postgres-backup.sh` in a trusted shell with `DATABASE_URL` and `BACKUP_DIR` set. The script creates a custom-format dump, verifies the archive can be listed, and writes a SHA-256 checksum.
+Use the same verified database URL and a protected directory with restricted access. Securely enter the URL, set the backup directory, and run the script:
+
+```sh
+read -rsp "Existing DATABASE_URL: " DATABASE_URL; echo
+export DATABASE_URL
+export BACKUP_DIR="$HOME/koperasi-secure-backups"
+bash scripts/backup/postgres-backup.sh
+unset DATABASE_URL
+```
+
+The script creates a custom-format dump, verifies the archive can be listed, and writes a SHA-256 checksum. Restrict access to the backup directory and copy the backup to an approved encrypted storage location.
 
 A successful dump is not proof that recovery works.
 
