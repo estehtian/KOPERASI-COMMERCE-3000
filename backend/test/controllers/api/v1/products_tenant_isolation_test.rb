@@ -1,0 +1,51 @@
+require "test_helper"
+
+class Api::V1::ProductsTenantIsolationTest < ActionDispatch::IntegrationTest
+  setup do
+    @user_a = User.create!(email: "owner-a@example.com", full_name: "Owner A", password: "a-secure-password", password_confirmation: "a-secure-password")
+    @user_b = User.create!(email: "owner-b@example.com", full_name: "Owner B", password: "a-secure-password", password_confirmation: "a-secure-password")
+    @cooperative_a = Cooperative.create!(name: "Koperasi A", slug: "koperasi-a")
+    @cooperative_b = Cooperative.create!(name: "Koperasi B", slug: "koperasi-b")
+    Membership.create!(user: @user_a, cooperative: @cooperative_a, role: "owner")
+    Membership.create!(user: @user_b, cooperative: @cooperative_b, role: "owner")
+    @token_a = issue_token(@user_a)
+    @token_b = issue_token(@user_b)
+    @product_b = Product.create!(cooperative: @cooperative_b, name: "Produk B", sku: "B-001", price: 1000, stock: 1)
+  end
+
+  test "cooperative A cannot list cooperative B products" do
+    get "/api/v1/products", headers: tenant_headers(@token_a, @cooperative_a)
+    assert_response :success
+    assert_empty response.parsed_body.select { |row| row["id"] == @product_b.id }
+  end
+
+  test "cooperative A cannot read, update, or delete cooperative B product" do
+    headers = tenant_headers(@token_a, @cooperative_a)
+    get "/api/v1/products/#{@product_b.id}", headers: headers
+    assert_response :not_found
+
+    patch "/api/v1/products/#{@product_b.id}", params: { product: { name: "Hacked" } }, headers: headers, as: :json
+    assert_response :not_found
+
+    delete "/api/v1/products/#{@product_b.id}", headers: headers
+    assert_response :not_found
+    assert_equal "Produk B", @product_b.reload.name
+  end
+
+  test "anonymous requests cannot access products" do
+    get "/api/v1/products", headers: { "X-Cooperative-Id" => @cooperative_a.id.to_s }
+    assert_response :unauthorized
+  end
+
+  private
+
+  def issue_token(user)
+    raw = SecureRandom.urlsafe_base64(48)
+    user.api_sessions.create!(token_digest: Digest::SHA256.hexdigest(raw), expires_at: 1.hour.from_now)
+    raw
+  end
+
+  def tenant_headers(token, cooperative)
+    { "Authorization" => "Bearer #{token}", "X-Cooperative-Id" => cooperative.id.to_s }
+  end
+end
