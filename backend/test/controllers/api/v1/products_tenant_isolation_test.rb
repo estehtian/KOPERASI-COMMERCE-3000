@@ -32,9 +32,24 @@ class Api::V1::ProductsTenantIsolationTest < ActionDispatch::IntegrationTest
     assert_equal "Produk B", @product_b.reload.name
   end
 
+  test "user cannot select a cooperative without an active membership" do
+    get "/api/v1/products", headers: tenant_headers(@token_a, @cooperative_b)
+    assert_response :forbidden
+  end
+
   test "anonymous requests cannot access products" do
     get "/api/v1/products", headers: { "X-Cooperative-Id" => @cooperative_a.id.to_s }
     assert_response :unauthorized
+  end
+
+  test "cashier cannot create or change catalog products" do
+    cashier = User.create!(email: "cashier@example.com", full_name: "Cashier", password: "a-secure-password", password_confirmation: "a-secure-password")
+    Membership.create!(user: cashier, cooperative: @cooperative_a, role: "cashier")
+    token = issue_token(cashier)
+    headers = tenant_headers(token, @cooperative_a)
+
+    post "/api/v1/products", params: { product: { name: "Nope", sku: "NO-001", price: 10, stock: 1 } }, headers: headers, as: :json
+    assert_response :forbidden
   end
 
   private
