@@ -24,9 +24,9 @@ module Api
             token_type: "Bearer",
             expires_at: session.expires_at.iso8601,
             user: { id: user.id, email: user.email, full_name: user.full_name },
-            cooperatives: user.memberships.includes(:cooperative).where(status: "active").map do |membership|
+            cooperatives: user.memberships.includes(:cooperative).where(status: "active").map { |membership|
               { id: membership.cooperative_id, name: membership.cooperative.name, role: membership.role }
-            end
+            }
           }, status: :created
         end
 
