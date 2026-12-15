@@ -1,3 +1,5 @@
+require "digest"
+
 module ApiAuthentication
   extend ActiveSupport::Concern
 
