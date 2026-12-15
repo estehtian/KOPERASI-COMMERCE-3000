@@ -6,4 +6,5 @@ RUN bundle install
 COPY . .
 ENV RAILS_ENV=production
 EXPOSE 8080
-CMD ["sh", "-c", "bin/rails db:prepare && bundle exec puma -b tcp://0.0.0.0:${PORT:-8080}"]
+# Database migrations are executed as a controlled release step, never on every web instance startup.
+CMD ["sh", "-c", "bundle exec puma -b tcp://0.0.0.0:${PORT:-8080}"]

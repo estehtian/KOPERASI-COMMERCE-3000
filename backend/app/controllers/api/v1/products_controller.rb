@@ -1,10 +1,16 @@
 module Api
   module V1
     class ProductsController < ApplicationController
+      include ApiAuthentication
+      include CooperativeContext
+
+      before_action :authenticate_user!
+      before_action :set_current_cooperative!
+      before_action -> { require_roles!("owner", "admin", "manager") }, only: %i[create update destroy]
       before_action :set_product, only: %i[show update destroy]
 
       def index
-        products = Product.order(created_at: :desc)
+        products = current_cooperative.products.order(created_at: :desc)
         products = products.where("name ILIKE ?", "%#{params[:q]}%") if params[:q].present?
         render json: products
       end
@@ -14,7 +20,7 @@ module Api
       end
 
       def create
-        product = Product.create!(product_params)
+        product = current_cooperative.products.create!(product_params)
         render json: product, status: :created
       end
 
@@ -31,7 +37,7 @@ module Api
       private
 
       def set_product
-        @product = Product.find(params[:id])
+        @product = current_cooperative.products.find(params[:id])
       end
 
       def product_params

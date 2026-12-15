@@ -1,15 +1,23 @@
 module Api
   module V1
     class DashboardController < ApplicationController
+      include ApiAuthentication
+      include CooperativeContext
+
+      before_action :authenticate_user!
+      before_action :set_current_cooperative!
+
       def show
+        products = current_cooperative.products
         render json: {
           currency: "IDR",
+          cooperative: { id: current_cooperative.id, name: current_cooperative.name },
           summary: {
-            products: Product.count,
-            low_stock: Product.where("stock <= ?", 5).count,
-            inventory_value: Product.sum("price * stock")
+            products: products.count,
+            low_stock: products.where("stock <= ?", 5).count,
+            inventory_value: products.sum("price * stock")
           },
-          recent_products: Product.order(created_at: :desc).limit(5).as_json(only: %i[id name sku price stock created_at])
+          recent_products: products.order(created_at: :desc).limit(5).as_json(only: %i[id name sku price stock created_at])
         }
       end
     end
