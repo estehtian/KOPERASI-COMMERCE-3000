@@ -53,7 +53,7 @@ jobs:
           ruby-version: "3.3"
       - run: bundle install
         working-directory: backend
-      - run: bin/rails db:prepare
+      - run: bin/rails db:create db:migrate
         working-directory: backend
       - run: bin/rails test
         working-directory: backend
