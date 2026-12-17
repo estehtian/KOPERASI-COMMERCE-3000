@@ -17,4 +17,15 @@ class Api::V1::Auth::SessionsControllerTest < ActionDispatch::IntegrationTest
     post "/api/v1/auth/session", params: { email: "missing@example.com", password: "wrong" }, as: :json
     assert_response :unauthorized
   end
+
+  test "login does not list suspended cooperatives" do
+    user = User.create!(email: "member@example.com", full_name: "Member", password: "a-secure-password", password_confirmation: "a-secure-password")
+    cooperative = Cooperative.create!(name: "Koperasi Nonaktif", slug: "koperasi-nonaktif", status: "suspended")
+    Membership.create!(user: user, cooperative: cooperative, role: "owner")
+
+    post "/api/v1/auth/session", params: { email: user.email, password: "a-secure-password" }, as: :json
+
+    assert_response :created
+    assert_empty response.parsed_body["cooperatives"]
+  end
 end

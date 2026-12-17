@@ -10,7 +10,9 @@ class Api::V1::ProductsTenantIsolationTest < ActionDispatch::IntegrationTest
     Membership.create!(user: @user_b, cooperative: @cooperative_b, role: "owner")
     @token_a = issue_token(@user_a)
     @token_b = issue_token(@user_b)
-    @product_b = Product.create!(cooperative: @cooperative_b, name: "Produk B", sku: "B-001", price: 1000, stock: 1)
+    @product_b = TenantDatabaseContext.with(@cooperative_b.id) do
+      Product.create!(cooperative: @cooperative_b, name: "Produk B", sku: "B-001", price: 1000, stock: 1)
+    end
   end
 
   test "cooperative A cannot list cooperative B products" do
@@ -46,7 +48,7 @@ class Api::V1::ProductsTenantIsolationTest < ActionDispatch::IntegrationTest
 
     delete "/api/v1/products/#{@product_b.id}", headers: headers
     assert_response :not_found
-    assert_equal "Produk B", @product_b.reload.name
+    assert_equal "Produk B", TenantDatabaseContext.with(@cooperative_b.id) { @product_b.reload.name }
   end
 
   test "user cannot select a cooperative without an active membership" do
@@ -67,6 +69,50 @@ class Api::V1::ProductsTenantIsolationTest < ActionDispatch::IntegrationTest
 
     post "/api/v1/products", params: { product: { name: "Nope", sku: "NO-001", price: 10, stock: 1 } }, headers: headers, as: :json
     assert_response :forbidden
+  end
+
+  test "every fixed role can read catalog while catalog writes stay restricted" do
+    Membership::ROLES.each_with_index do |role, index|
+      user = User.create!(email: "#{role}@example.com", full_name: role.capitalize, password: "a-secure-password", password_confirmation: "a-secure-password")
+      Membership.create!(user: user, cooperative: @cooperative_a, role: role)
+      token = issue_token(user)
+      headers = tenant_headers(token, @cooperative_a)
+
+      get "/api/v1/products", headers: headers
+      assert_response :success, "#{role} should read the catalog"
+
+      post "/api/v1/products",
+        params: { product: { name: "Produk #{role}", sku: "ROLE-#{index}", price: 10, stock: 1 } },
+        headers: headers,
+        as: :json
+      if %w[owner admin manager].include?(role)
+        assert_response :created, "#{role} should manage the catalog"
+      else
+        assert_response :forbidden, "#{role} should not manage the catalog"
+      end
+    end
+  end
+
+  test "staff cannot view the dashboard because it includes inventory valuation" do
+    staff = User.create!(email: "staff@example.com", full_name: "Staff", password: "a-secure-password", password_confirmation: "a-secure-password")
+    Membership.create!(user: staff, cooperative: @cooperative_a, role: "staff")
+
+    get "/api/v1/dashboard", headers: tenant_headers(issue_token(staff), @cooperative_a)
+
+    assert_response :forbidden
+  end
+
+  test "database row security hides tenant rows without context and scopes context to a transaction" do
+    assert_equal 0, Product.where(id: @product_b.id).count
+
+    TenantDatabaseContext.with(@cooperative_a.id) do
+      assert_equal 0, Product.count
+    end
+    TenantDatabaseContext.with(@cooperative_b.id) do
+      assert_equal [@product_b.id], Product.pluck(:id)
+    end
+
+    assert_equal 0, Product.where(id: @product_b.id).count
   end
 
   private

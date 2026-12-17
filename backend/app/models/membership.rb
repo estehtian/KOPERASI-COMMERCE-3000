@@ -12,19 +12,23 @@ class Membership < ApplicationRecord
     status == "active"
   end
 
+  def has_permission?(permission)
+    active? && CooperativePolicy.new(self).allows?(permission)
+  end
+
   def can_manage_members?
-    %w[owner admin].include?(role)
+    has_permission?(:members_manage)
   end
 
   def can_manage_catalog?
-    %w[owner admin manager].include?(role)
+    has_permission?(:catalog_manage)
   end
 
   def can_operate_pos?
-    %w[owner admin manager cashier].include?(role)
+    has_permission?(:pos_operate)
   end
 
   def can_view_finance?
-    %w[owner admin auditor].include?(role)
+    has_permission?(:finance_read)
   end
 end

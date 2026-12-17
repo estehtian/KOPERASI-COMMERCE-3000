@@ -2,28 +2,34 @@
 
 ## Tenant selection
 
-Authenticated requests select a cooperative using `X-Cooperative-Id`. This value is only a selector, never proof of access. The API verifies an active membership for the authenticated user and an active cooperative on every request. Business controllers query through the verified cooperative association.
+Authenticated requests select a cooperative using `X-Cooperative-Id`. This value is only a selector, never proof of access. The API verifies an active membership for the authenticated user and an active cooperative on every request. Business controllers query through the verified cooperative association. Tenant context is then set transaction-locally as `app.current_cooperative_id`; the transaction is cleared before the connection returns to the pool.
 
 ## Roles
 
-- owner: cooperative ownership and all cooperative administration
-- admin: cooperative administration and member/catalog management
-- manager: catalog and operational management
-- cashier: POS operations
-- warehouse: warehouse operations (fine-grained inventory policies are a follow-up)
-- auditor: read-only finance/audit access (endpoint-specific policy required)
-- staff: default limited role
+The backend `CooperativePolicy` is the authoritative fixed permission matrix:
 
-Role helper methods are a starting point, not a complete permission matrix. Every new controller action must explicitly authorize its action and tenant scope. Never rely on frontend menu visibility.
+| Role | Current permissions |
+| --- | --- |
+| owner | All permissions defined in the backend matrix |
+| admin | All currently defined cooperative permissions |
+| manager | Dashboard, catalog read/manage, inventory, POS and reports |
+| cashier | Dashboard, catalog read and POS |
+| warehouse | Dashboard, catalog read and inventory |
+| auditor | Dashboard, catalog read, finance read, audit and reports |
+| staff | Catalog read |
+
+Product reads require `catalog_read`; product creation, update and deletion require `catalog_manage`. Dashboard requires `dashboard_read`. The matrix already defines permissions for future modules, but grants no access to routes that do not yet exist. Every new controller action must explicitly authorize its permission and tenant scope. Never rely on frontend menu visibility.
+
+## Database row security
+
+The `products` table uses PostgreSQL RLS with both `USING` and `WITH CHECK`, forced for table owners as well as ordinary roles. A request sets the tenant GUC only after membership verification, inside the request transaction. Missing/empty context sees no product rows and cannot insert or modify them. The context is cleared before commit so pooled connections cannot carry a previous cooperative into the next request.
+
+The runtime application database role must be separate from the migration/table-owner role, must not be a PostgreSQL superuser or have `BYPASSRLS`, and should not own tenant tables. RLS is defense in depth, not a substitute for application membership checks; code with arbitrary SQL execution could set a custom GUC. Apply the same transaction wrapper and policy when adding tenant-owned tables. Do not assign legacy products whose `cooperative_id` is null without an approved mapping.
 
 ## Session security
 
 Login creates a random opaque bearer token; only its SHA-256 digest is stored. Tokens expire after 12 hours and logout revokes the current token. Passwords use Rails has_secure_password (bcrypt). Rate limiting, password reset, MFA, device management, and refresh-token rotation remain required before production.
 
-## Legacy product records
+## Scope and rollout
 
-The cooperative_id column is initially nullable to avoid inventing ownership for existing product rows. Tenant-scoped product endpoints exclude unassigned legacy rows. An owner must approve a mapping plan before legacy records are assigned. Do not bulk-assign them to the first cooperative by default.
-
-## Database defense in depth
-
-The first implementation layer is application-level membership verification and tenant-scoped queries. PostgreSQL Row Level Security is not enabled in this slice. Add RLS only after connection-pool tenant context, background jobs, migrations, and bypass roles are designed and tested.
+RLS currently covers the only implemented tenant-owned table, `products`; dashboard queries inherit that scope. Identity and membership tables remain global identity/authorization records. Other roadmap modules are placeholders and must add cooperative ownership, policy checks, tenant-scoped queries, and RLS together when implemented. The migration does not backfill nullable legacy rows. Validate migrations and backups against a non-production database before production rollout.

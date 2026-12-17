@@ -6,7 +6,8 @@ module Api
 
       before_action :authenticate_user!
       before_action :set_current_cooperative!
-      before_action -> { require_roles!("owner", "admin", "manager") }, only: %i[create update destroy]
+      before_action -> { require_permission!(:catalog_read) }
+      before_action -> { require_permission!(:catalog_manage) }, only: %i[create update destroy]
       before_action :set_product, only: %i[show update destroy]
 
       def index
