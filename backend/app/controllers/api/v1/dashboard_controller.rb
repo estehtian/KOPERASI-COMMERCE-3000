@@ -6,6 +6,7 @@ module Api
 
       before_action :authenticate_user!
       before_action :set_current_cooperative!
+      before_action -> { require_permission!(:dashboard_read) }
 
       def show
         products = current_cooperative.products

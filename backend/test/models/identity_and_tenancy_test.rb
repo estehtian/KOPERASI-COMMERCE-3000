@@ -14,4 +14,25 @@ class IdentityAndTenancyTest < ActiveSupport::TestCase
     membership = Membership.new(user: user, cooperative: cooperative, role: "superuser")
     assert_not membership.valid?
   end
+
+  test "fixed role matrix grants only the defined permissions" do
+    expected_permissions = {
+      "owner" => %i[catalog_manage members_manage finance_read cooperative_admin],
+      "admin" => %i[catalog_manage members_manage finance_read cooperative_admin],
+      "manager" => %i[catalog_manage inventory_manage pos_operate],
+      "cashier" => %i[catalog_read pos_operate],
+      "warehouse" => %i[catalog_read inventory_manage],
+      "auditor" => %i[catalog_read finance_read audit_read],
+      "staff" => %i[catalog_read]
+    }
+
+    expected_permissions.each do |role, permissions|
+      membership = Membership.new(role: role, status: "active")
+      permissions.each { |permission| assert membership.has_permission?(permission), "#{role} should have #{permission}" }
+      assert_not membership.has_permission?(:platform_admin)
+    end
+
+    suspended_membership = Membership.new(role: "owner", status: "suspended")
+    assert_not suspended_membership.has_permission?(:catalog_read)
+  end
 end
