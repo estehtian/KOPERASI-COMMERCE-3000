@@ -64,11 +64,11 @@ jobs:
 
       - name: Prepare test database
         working-directory: backend
-        run: bin/rails db:prepare
+        run: ruby bin/rails db:prepare
 
       - name: Run Rails tests
         working-directory: backend
-        run: bin/rails test
+        run: ruby bin/rails test
 
   frontend:
     name: Next.js lint and build
